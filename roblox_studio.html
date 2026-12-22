@@ -1,0 +1,753 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mini Roblox Studio</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/TransformControls.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+    body { background: #1e1e1e; color: #e0e0e0; height: 100vh; display: flex; flex-direction: column; overflow: hidden; user-select: none; }
+
+    /* Top Ribbon */
+    #ribbon {
+      background: #252526;
+      border-bottom: 1px solid #3c3c3c;
+      height: 54px;
+      display: flex;
+      align-items: center;
+      padding: 0 12px;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+    .brand { font-weight: 800; color: #00a2ff; font-size: 16px; margin-right: 10px; letter-spacing: 0.5px; }
+    .btn-group { display: flex; gap: 4px; padding-right: 10px; border-right: 1px solid #3c3c3c; align-items: center; }
+    .btn {
+      background: #333337; color: #f0f0f0; border: 1px solid #454545; border-radius: 4px;
+      padding: 6px 10px; font-size: 12px; cursor: pointer; display: flex; align-items: center; gap: 4px;
+      transition: background 0.15s;
+    }
+    .btn:hover { background: #45454a; }
+    .btn.active { background: #007acc; border-color: #0098ff; }
+    .btn.play { background: #2ea043; border-color: #3fb950; font-weight: 600; }
+    .btn.play:hover { background: #3fb950; }
+    .btn.stop { background: #da3633; border-color: #f85149; font-weight: 600; }
+    .btn.stop:hover { background: #f85149; }
+
+    /* Main Layout */
+    #main { display: flex; flex: 1; overflow: hidden; }
+
+    /* Sidebars */
+    .sidebar {
+      background: #252526;
+      width: 240px;
+      display: flex;
+      flex-direction: column;
+      border-right: 1px solid #3c3c3c;
+      flex-shrink: 0;
+    }
+    .sidebar.right { border-right: none; border-left: 1px solid #3c3c3c; width: 260px; }
+    .panel-header {
+      background: #2d2d30;
+      padding: 6px 10px;
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      border-bottom: 1px solid #3c3c3c;
+      border-top: 1px solid #3c3c3c;
+      color: #cccccc;
+    }
+    .panel-header:first-child { border-top: none; }
+    .panel-body { flex: 1; overflow-y: auto; padding: 6px; font-size: 12px; }
+
+    /* Explorer */
+    .tree-item {
+      padding: 4px 8px;
+      border-radius: 3px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .tree-item:hover { background: #37373d; }
+    .tree-item.selected { background: #094771; color: #fff; }
+    .tree-icon { margin-right: 6px; opacity: 0.85; }
+    .tree-del { color: #888; font-size: 11px; padding: 0 4px; border-radius: 2px; }
+    .tree-del:hover { color: #fff; background: #da3633; }
+
+    /* Properties */
+    .prop-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 6px;
+      gap: 6px;
+    }
+    .prop-label { color: #b0b0b0; font-size: 11px; width: 85px; flex-shrink: 0; }
+    .prop-input {
+      background: #1e1e1e; color: #e0e0e0; border: 1px solid #3c3c3c; border-radius: 3px;
+      padding: 3px 6px; font-size: 11px; width: 100%;
+    }
+    .vec3 { display: flex; gap: 3px; width: 100%; }
+    .vec3 input { width: 33.3%; padding: 3px 4px; font-size: 11px; background: #1e1e1e; color: #e0e0e0; border: 1px solid #3c3c3c; border-radius: 3px; }
+    input[type="color"] { width: 100%; height: 24px; border: 1px solid #3c3c3c; background: #1e1e1e; cursor: pointer; }
+    input[type="checkbox"] { cursor: pointer; }
+
+    /* Viewport */
+    #viewport-wrap { flex: 1; position: relative; background: #121212; overflow: hidden; }
+    #viewport { width: 100%; height: 100%; display: block; }
+    #hud {
+      position: absolute; top: 10px; left: 10px; background: rgba(0,0,0,0.65);
+      padding: 6px 10px; border-radius: 4px; font-size: 11px; pointer-events: none;
+      color: #ddd;
+    }
+    #play-banner {
+      display: none; position: absolute; top: 10px; right: 10px; background: rgba(46, 160, 67, 0.9);
+      padding: 6px 12px; border-radius: 4px; font-size: 12px; font-weight: 700; color: #fff;
+    }
+
+    /* Toolbox */
+    .toolbox-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+    .tool-card {
+      background: #333337; border: 1px solid #454545; border-radius: 4px; padding: 8px 6px;
+      text-align: center; cursor: pointer; font-size: 11px;
+    }
+    .tool-card:hover { background: #45454a; border-color: #007acc; }
+
+    /* Output / Script Panel */
+    #bottom-panel {
+      height: 120px; background: #1e1e1e; border-top: 1px solid #3c3c3c;
+      display: flex; flex-direction: column; flex-shrink: 0;
+    }
+    #output { flex: 1; overflow-y: auto; padding: 6px 10px; font-family: Consolas, monospace; font-size: 11px; color: #b5cea8; }
+    .log-line { margin-bottom: 2px; }
+    .log-warn { color: #dcdcaa; }
+    .log-err { color: #f48771; }
+
+    /* Script Modal */
+    #script-modal {
+      display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.65);
+      align-items: center; justify-content: center; z-index: 100;
+    }
+    .modal-box {
+      background: #252526; border: 1px solid #454545; border-radius: 6px;
+      width: 560px; max-width: 92vw; display: flex; flex-direction: column; overflow: hidden;
+    }
+    .modal-head { background: #2d2d30; padding: 10px 14px; display: flex; justify-content: space-between; align-items: center; font-weight: 600; font-size: 13px; }
+    #script-area {
+      background: #1e1e1e; color: #d4d4d4; border: none; padding: 12px;
+      font-family: Consolas, monospace; font-size: 12px; height: 220px; resize: vertical; outline: none;
+    }
+    .modal-foot { padding: 8px 14px; display: flex; justify-content: flex-end; gap: 8px; background: #2d2d30; }
+  </style>
+</head>
+<body>
+
+  <!-- Top Ribbon -->
+  <div id="ribbon">
+    <div class="brand">Mini Studio</div>
+    <div class="btn-group">
+      <button class="btn active" id="tool-select" onclick="setTool('select')">Select</button>
+      <button class="btn" id="tool-move" onclick="setTool('translate')">Move</button>
+      <button class="btn" id="tool-scale" onclick="setTool('scale')">Scale</button>
+      <button class="btn" id="tool-rotate" onclick="setTool('rotate')">Rotate</button>
+    </div>
+    <div class="btn-group">
+      <button class="btn" onclick="addPart('box')">+ Part</button>
+      <button class="btn" onclick="addPart('sphere')">+ Sphere</button>
+      <button class="btn" onclick="addPart('cylinder')">+ Cylinder</button>
+      <button class="btn" onclick="addPart('spawn')">+ Spawn</button>
+    </div>
+    <div class="btn-group">
+      <button class="btn" onclick="openScriptModal()">Edit Script</button>
+      <button class="btn" onclick="duplicateSelected()">Duplicate</button>
+      <button class="btn" onclick="deleteSelected()">Delete</button>
+    </div>
+    <div class="btn-group">
+      <button class="btn" onclick="saveProject()">Save JSON</button>
+      <button class="btn" onclick="document.getElementById('load-file').click()">Load JSON</button>
+      <input type="file" id="load-file" accept=".json" style="display:none" onchange="loadProject(event)" />
+    </div>
+    <div style="flex:1"></div>
+    <button class="btn play" id="play-btn" onclick="togglePlay()">&#9654; Play</button>
+  </div>
+
+  <!-- Main Workspace -->
+  <div id="main">
+    <!-- Left Sidebar: Toolbox + Explorer -->
+    <div class="sidebar">
+      <div class="panel-header">Toolbox</div>
+      <div class="panel-body" style="flex:0 0 130px;">
+        <div class="toolbox-grid">
+          <div class="tool-card" onclick="addPart('box')">Block Part</div>
+          <div class="tool-card" onclick="addPart('sphere')">Sphere</div>
+          <div class="tool-card" onclick="addPart('cylinder')">Cylinder</div>
+          <div class="tool-card" onclick="addPart('tree')">Simple Tree</div>
+          <div class="tool-card" onclick="addPart('platform')">Platform</div>
+          <div class="tool-card" onclick="addPart('spawn')">SpawnLocation</div>
+        </div>
+      </div>
+      <div class="panel-header">Explorer — Workspace</div>
+      <div class="panel-body" id="explorer-list"></div>
+    </div>
+
+    <!-- Center 3D Viewport -->
+    <div id="viewport-wrap">
+      <canvas id="viewport"></canvas>
+      <div id="hud">Left Click: Select | Right Drag: Orbit | Scroll: Zoom</div>
+      <div id="play-banner">PLAY MODE — WASD / Arrows to Move, Space to Jump</div>
+    </div>
+
+    <!-- Right Sidebar: Properties -->
+    <div class="sidebar right">
+      <div class="panel-header">Properties</div>
+      <div class="panel-body" id="props-panel">
+        <div style="color:#888; font-size:11px; padding:8px;">Select a part in the viewport or Explorer to edit its properties.</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Bottom Output Panel -->
+  <div id="bottom-panel">
+    <div class="panel-header">Output Console</div>
+    <div id="output"></div>
+  </div>
+
+  <!-- Script Editor Modal -->
+  <div id="script-modal">
+    <div class="modal-box">
+      <div class="modal-head">
+        <span id="script-title">Part Script (JavaScript)</span>
+        <button class="btn" onclick="closeScriptModal()">X</button>
+      </div>
+      <textarea id="script-area" spellcheck="false" placeholder="// Runs every frame during Play Mode.&#10;// Available variables: part (THREE.Object3D), dt (delta time), time (total seconds)&#10;// Example:&#10;// part.rotation.y += 2 * dt;"></textarea>
+      <div class="modal-foot">
+        <button class="btn" onclick="insertSpinPreset()">Insert Spin Preset</button>
+        <button class="btn" onclick="insertRainbowPreset()">Insert Rainbow Preset</button>
+        <button class="btn play" onclick="saveScript()">Save Script</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ---------- Output Logging ----------
+    function logMsg(msg, type = '') {
+      const out = document.getElementById('output');
+      const div = document.createElement('div');
+      div.className = 'log-line ' + (type === 'warn' ? 'log-warn' : type === 'err' ? 'log-err' : '');
+      div.textContent = '[' + new Date().toLocaleTimeString() + '] ' + msg;
+      out.appendChild(div);
+      out.scrollTop = out.scrollHeight;
+    }
+
+    // ---------- Three.js Setup ----------
+    const wrap = document.getElementById('viewport-wrap');
+    const canvas = document.getElementById('viewport');
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+    renderer.setPixelRatio(window.devicePixelRatio);
+    renderer.shadowMap.enabled = true;
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x87ceeb);
+    scene.fog = new THREE.Fog(0x87ceeb, 80, 260);
+
+    const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 1000);
+    camera.position.set(16, 14, 18);
+
+    const orbit = new THREE.OrbitControls(camera, renderer.domElement);
+    orbit.enableDamping = true;
+    orbit.dampingFactor = 0.08;
+    orbit.target.set(0, 1, 0);
+
+    const transform = new THREE.TransformControls(camera, renderer.domElement);
+    transform.addEventListener('dragging-changed', (e) => { orbit.enabled = !e.value; });
+    transform.addEventListener('objectChange', () => { if (selectedObj) updatePropsUI(); });
+    scene.add(transform);
+
+    // Lighting
+    const hemi = new THREE.HemisphereLight(0xffffff, 0x444444, 0.8);
+    hemi.position.set(0, 50, 0);
+    scene.add(hemi);
+
+    const dir = new THREE.DirectionalLight(0xffffff, 0.8);
+    dir.position.set(25, 45, 25);
+    dir.castShadow = true;
+    dir.shadow.camera.top = 50;
+    dir.shadow.camera.bottom = -50;
+    dir.shadow.camera.left = -50;
+    dir.shadow.camera.right = 50;
+    scene.add(dir);
+
+    // Baseplate + Grid
+    const baseGeo = new THREE.BoxGeometry(100, 1, 100);
+    const baseMat = new THREE.MeshStandardMaterial({ color: 0x5c636a, roughness: 0.9 });
+    const baseplate = new THREE.Mesh(baseGeo, baseMat);
+    baseplate.position.set(0, -0.5, 0);
+    baseplate.receiveShadow = true;
+    baseplate.userData = { isBaseplate: true, name: 'Baseplate' };
+    scene.add(baseplate);
+
+    const grid = new THREE.GridHelper(100, 50, 0x333333, 0x4a4f55);
+    grid.position.y = 0.01;
+    scene.add(grid);
+
+    // ---------- Workspace Objects ----------
+    let parts = [];
+    let selectedObj = null;
+    let idCounter = 1;
+    let currentTool = 'select';
+    let isPlaying = false;
+    let playTime = 0;
+
+    function createMesh(type, opts = {}) {
+      let geo, mat, mesh;
+      const color = opts.color || (type === 'spawn' ? '#00ff88' : type === 'platform' ? '#4f86f7' : '#a3a2a5');
+
+      if (type === 'sphere') {
+        geo = new THREE.SphereGeometry(1, 24, 16);
+      } else if (type === 'cylinder') {
+        geo = new THREE.CylinderGeometry(1, 1, 2, 24);
+      } else if (type === 'spawn') {
+        geo = new THREE.BoxGeometry(6, 0.4, 6);
+      } else if (type === 'platform') {
+        geo = new THREE.BoxGeometry(8, 1, 8);
+      } else if (type === 'tree') {
+        const group = new THREE.Group();
+        const trunk = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.4, 0.5, 4, 12),
+          new THREE.MeshStandardMaterial({ color: 0x6b4423 })
+        );
+        trunk.position.y = 2; trunk.castShadow = true; trunk.receiveShadow = true;
+        const leaves = new THREE.Mesh(
+          new THREE.BoxGeometry(3.2, 3, 3.2),
+          new THREE.MeshStandardMaterial({ color: 0x2e8b57 })
+        );
+        leaves.position.y = 4.5; leaves.castShadow = true; leaves.receiveShadow = true;
+        group.add(trunk, leaves);
+        group.userData = {
+          id: idCounter++,
+          name: opts.name || 'Tree' + idCounter,
+          type: 'tree',
+          color: '#2e8b57',
+          transparency: 0,
+          script: opts.script || ''
+        };
+        group.position.set(opts.x || 0, opts.y || 0, opts.z || 0);
+        return group;
+      } else {
+        geo = new THREE.BoxGeometry(2, 2, 2);
+      }
+
+      mat = new THREE.MeshStandardMaterial({
+        color: new THREE.Color(color),
+        transparent: (opts.transparency || 0) > 0,
+        opacity: 1 - (opts.transparency || 0),
+        roughness: 0.6
+      });
+      mesh = new THREE.Mesh(geo, mat);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      mesh.position.set(
+        opts.x !== undefined ? opts.x : (Math.random() * 6 - 3),
+        opts.y !== undefined ? opts.y : (type === 'spawn' ? 0.2 : type === 'platform' ? 0.5 : 1),
+        opts.z !== undefined ? opts.z : (Math.random() * 6 - 3)
+      );
+      if (opts.sx) mesh.scale.set(opts.sx, opts.sy, opts.sz);
+      if (opts.rx) mesh.rotation.set(opts.rx, opts.ry, opts.rz);
+
+      mesh.userData = {
+        id: idCounter++,
+        name: opts.name || (type.charAt(0).toUpperCase() + type.slice(1) + '_' + idCounter),
+        type,
+        color,
+        transparency: opts.transparency || 0,
+        script: opts.script || ''
+      };
+      return mesh;
+    }
+
+    function addPart(type, opts = {}) {
+      const obj = createMesh(type, opts);
+      scene.add(obj);
+      parts.push(obj);
+      selectObject(obj);
+      renderExplorer();
+      logMsg('Added ' + obj.userData.name);
+      return obj;
+    }
+
+    function selectObject(obj) {
+      selectedObj = obj;
+      if (obj && currentTool !== 'select' && !isPlaying) {
+        transform.attach(obj);
+      } else {
+        transform.detach();
+      }
+      renderExplorer();
+      updatePropsUI();
+    }
+
+    function setTool(tool) {
+      currentTool = tool;
+      ['select', 'move', 'scale', 'rotate'].forEach(t => {
+        const el = document.getElementById('tool-' + t);
+        if (el) el.classList.remove('active');
+      });
+      const map = { select: 'tool-select', translate: 'tool-move', scale: 'tool-scale', rotate: 'tool-rotate' };
+      document.getElementById(map[tool]).classList.add('active');
+
+      if (tool === 'select' || isPlaying) {
+        transform.detach();
+      } else {
+        transform.setMode(tool);
+        if (selectedObj) transform.attach(selectedObj);
+      }
+    }
+
+    function duplicateSelected() {
+      if (!selectedObj) return;
+      const d = selectedObj.userData;
+      addPart(d.type, {
+        name: d.name + '_Copy',
+        color: d.color,
+        x: selectedObj.position.x + 2,
+        y: selectedObj.position.y,
+        z: selectedObj.position.z,
+        sx: selectedObj.scale.x,
+        sy: selectedObj.scale.y,
+        sz: selectedObj.scale.z,
+        transparency: d.transparency,
+        script: d.script
+      });
+    }
+
+    function deleteSelected() {
+      if (!selectedObj) return;
+      deleteObj(selectedObj);
+    }
+
+    function deleteObj(obj) {
+      scene.remove(obj);
+      parts = parts.filter(p => p !== obj);
+      if (selectedObj === obj) {
+        selectedObj = null;
+        transform.detach();
+      }
+      renderExplorer();
+      updatePropsUI();
+      logMsg('Deleted ' + obj.userData.name);
+    }
+
+    // ---------- Raycasting ----------
+    const raycaster = new THREE.Raycaster();
+    const pointer = new THREE.Vector2();
+    canvas.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0 || isPlaying) return;
+      const rect = canvas.getBoundingClientRect();
+      pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(pointer, camera);
+
+      const hits = raycaster.intersectObjects(parts, true);
+      if (hits.length > 0) {
+        let target = hits[0].object;
+        while (target.parent && !parts.includes(target)) target = target.parent;
+        selectObject(target);
+      } else if (!transform.dragging) {
+        selectObject(null);
+      }
+    });
+
+    // ---------- Explorer & Properties UI ----------
+    function renderExplorer() {
+      const list = document.getElementById('explorer-list');
+      list.innerHTML = '';
+      parts.forEach(p => {
+        const div = document.createElement('div');
+        div.className = 'tree-item' + (p === selectedObj ? ' selected' : '');
+        const label = document.createElement('span');
+        label.textContent = p.userData.name + (p.userData.script ? ' [S]' : '');
+        div.appendChild(label);
+        const del = document.createElement('span');
+        del.className = 'tree-del';
+        del.textContent = 'x';
+        del.onclick = (ev) => { ev.stopPropagation(); deleteObj(p); };
+        div.appendChild(del);
+        div.onclick = () => selectObject(p);
+        list.appendChild(div);
+      });
+    }
+
+    function updatePropsUI() {
+      const panel = document.getElementById('props-panel');
+      if (!selectedObj) {
+        panel.innerHTML = '<div style="color:#888; font-size:11px; padding:8px;">Select a part to edit its properties.</div>';
+        return;
+      }
+      const p = selectedObj;
+      const d = p.userData;
+      panel.innerHTML = `
+        <div class="prop-row"><span class="prop-label">Name</span><input class="prop-input" id="p-name" value="${d.name}" /></div>
+        <div class="prop-row"><span class="prop-label">Color</span><input type="color" id="p-color" value="${d.color}" /></div>
+        <div class="prop-row"><span class="prop-label">Transparency</span><input class="prop-input" type="number" step="0.1" min="0" max="1" id="p-trans" value="${d.transparency}" /></div>
+        <div class="prop-row"><span class="prop-label">Position</span>
+          <div class="vec3">
+            <input type="number" step="0.5" id="px" value="${p.position.x.toFixed(2)}" />
+            <input type="number" step="0.5" id="py" value="${p.position.y.toFixed(2)}" />
+            <input type="number" step="0.5" id="pz" value="${p.position.z.toFixed(2)}" />
+          </div>
+        </div>
+        <div class="prop-row"><span class="prop-label">Scale</span>
+          <div class="vec3">
+            <input type="number" step="0.2" id="sx" value="${p.scale.x.toFixed(2)}" />
+            <input type="number" step="0.2" id="sy" value="${p.scale.y.toFixed(2)}" />
+            <input type="number" step="0.2" id="sz" value="${p.scale.z.toFixed(2)}" />
+          </div>
+        </div>
+        <div class="prop-row"><span class="prop-label">Rotation (deg)</span>
+          <div class="vec3">
+            <input type="number" step="5" id="rx" value="${THREE.MathUtils.radToDeg(p.rotation.x).toFixed(0)}" />
+            <input type="number" step="5" id="ry" value="${THREE.MathUtils.radToDeg(p.rotation.y).toFixed(0)}" />
+            <input type="number" step="5" id="rz" value="${THREE.MathUtils.radToDeg(p.rotation.z).toFixed(0)}" />
+          </div>
+        </div>
+      `;
+
+      document.getElementById('p-name').onchange = (e) => { d.name = e.target.value; renderExplorer(); };
+      document.getElementById('p-color').oninput = (e) => {
+        d.color = e.target.value;
+        if (p.material) p.material.color.set(d.color);
+      };
+      document.getElementById('p-trans').oninput = (e) => {
+        d.transparency = Math.min(1, Math.max(0, parseFloat(e.target.value) || 0));
+        if (p.material) { p.material.transparent = d.transparency > 0; p.material.opacity = 1 - d.transparency; }
+      };
+      ['px', 'py', 'pz'].forEach((id, i) => {
+        document.getElementById(id).onchange = (e) => {
+          const val = parseFloat(e.target.value) || 0;
+          if (i === 0) p.position.x = val; if (i === 1) p.position.y = val; if (i === 2) p.position.z = val;
+        };
+      });
+      ['sx', 'sy', 'sz'].forEach((id, i) => {
+        document.getElementById(id).onchange = (e) => {
+          const val = Math.max(0.1, parseFloat(e.target.value) || 1);
+          if (i === 0) p.scale.x = val; if (i === 1) p.scale.y = val; if (i === 2) p.scale.z = val;
+        };
+      });
+      ['rx', 'ry', 'rz'].forEach((id, i) => {
+        document.getElementById(id).onchange = (e) => {
+          const val = THREE.MathUtils.degToRad(parseFloat(e.target.value) || 0);
+          if (i === 0) p.rotation.x = val; if (i === 1) p.rotation.y = val; if (i === 2) p.rotation.z = val;
+        };
+      });
+    }
+
+    // ---------- Script Modal ----------
+    function openScriptModal() {
+      if (!selectedObj) { logMsg('Select a part first to edit its script.', 'warn'); return; }
+      document.getElementById('script-title').textContent = 'Script: ' + selectedObj.userData.name;
+      document.getElementById('script-area').value = selectedObj.userData.script || '';
+      document.getElementById('script-modal').style.display = 'flex';
+    }
+    function closeScriptModal() { document.getElementById('script-modal').style.display = 'none'; }
+    function insertSpinPreset() { document.getElementById('script-area').value = 'part.rotation.y += 2.5 * dt;'; }
+    function insertRainbowPreset() {
+      document.getElementById('script-area').value = 'if (part.material) {
+  part.material.color.setHSL((time * 0.5) % 1, 0.85, 0.55);
+}';
+    }
+    function saveScript() {
+      if (!selectedObj) return;
+      selectedObj.userData.script = document.getElementById('script-area').value;
+      renderExplorer();
+      closeScriptModal();
+      logMsg('Saved script for ' + selectedObj.userData.name);
+    }
+
+    // ---------- Save / Load JSON ----------
+    function saveProject() {
+      const data = parts.map(p => ({
+        name: p.userData.name, type: p.userData.type, color: p.userData.color,
+        transparency: p.userData.transparency, script: p.userData.script,
+        x: p.position.x, y: p.position.y, z: p.position.z,
+        sx: p.scale.x, sy: p.scale.y, sz: p.scale.z,
+        rx: p.rotation.x, ry: p.rotation.y, rz: p.rotation.z
+      }));
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'my_roblox_place.json';
+      a.click();
+      logMsg('Saved project to my_roblox_place.json');
+    }
+
+    function loadProject(ev) {
+      const file = ev.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        try {
+          const data = JSON.parse(e.target.result);
+          parts.forEach(p => scene.remove(p));
+          parts = [];
+          data.forEach(item => addPart(item.type, item));
+          logMsg('Loaded ' + data.length + ' parts from ' + file.name);
+        } catch (err) {
+          logMsg('Failed to load JSON: ' + err.message, 'err');
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    // ---------- Play Mode & Character ----------
+    let player = null;
+    let playerVelY = 0;
+    let isGrounded = true;
+    const keys = {};
+    window.addEventListener('keydown', e => { keys[e.code] = true; });
+    window.addEventListener('keyup', e => { keys[e.code] = false; });
+
+    function createAvatar() {
+      const g = new THREE.Group();
+      const head = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ color: 0xf5cd30 }));
+      head.position.y = 3.5; head.castShadow = true;
+      const torso = new THREE.Mesh(new THREE.BoxGeometry(1.6, 1.8, 0.8), new THREE.MeshStandardMaterial({ color: 0x0066cc }));
+      torso.position.y = 2.1; torso.castShadow = true;
+      const lLeg = new THREE.Mesh(new THREE.BoxGeometry(0.7, 1.2, 0.7), new THREE.MeshStandardMaterial({ color: 0x4b974b }));
+      lLeg.position.set(-0.4, 0.6, 0); lLeg.castShadow = true;
+      const rLeg = lLeg.clone(); rLeg.position.x = 0.4;
+      g.add(head, torso, lLeg, rLeg);
+      return g;
+    }
+
+    function togglePlay() {
+      isPlaying = !isPlaying;
+      const btn = document.getElementById('play-btn');
+      const banner = document.getElementById('play-banner');
+
+      if (isPlaying) {
+        transform.detach();
+        btn.textContent = '■ Stop';
+        btn.className = 'btn stop';
+        banner.style.display = 'block';
+        playTime = 0;
+
+        // Compile scripts
+        parts.forEach(p => {
+          p.userData._savedState = {
+            pos: p.position.clone(),
+            rot: p.rotation.clone(),
+            scale: p.scale.clone(),
+            color: p.material ? p.material.color.getHex() : null
+          };
+          p.userData._fn = null;
+          if (p.userData.script && p.userData.script.trim()) {
+            try {
+              p.userData._fn = new Function('part', 'dt', 'time', p.userData.script);
+            } catch (err) {
+              logMsg('Script error in ' + p.userData.name + ': ' + err.message, 'err');
+            }
+          }
+        });
+
+        player = createAvatar();
+        const spawn = parts.find(p => p.userData.type === 'spawn');
+        player.position.set(spawn ? spawn.position.x : 0, spawn ? spawn.position.y + 0.5 : 0, spawn ? spawn.position.z : 0);
+        scene.add(player);
+        playerVelY = 0;
+        isGrounded = true;
+        logMsg('Play Mode started! Use WASD/Arrows and Space.');
+      } else {
+        btn.innerHTML = '&#9654; Play';
+        btn.className = 'btn play';
+        banner.style.display = 'none';
+        if (player) { scene.remove(player); player = null; }
+        parts.forEach(p => {
+          if (p.userData._savedState) {
+            p.position.copy(p.userData._savedState.pos);
+            p.rotation.copy(p.userData._savedState.rot);
+            p.scale.copy(p.userData._savedState.scale);
+            if (p.material && p.userData._savedState.color !== null) {
+              p.material.color.setHex(p.userData._savedState.color);
+            }
+          }
+        });
+        logMsg('Play Mode stopped.');
+      }
+    }
+
+    // ---------- Resize & Animation Loop ----------
+    function resize() {
+      const w = wrap.clientWidth;
+      const h = wrap.clientHeight;
+      renderer.setSize(w, h, false);
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+    }
+    window.addEventListener('resize', resize);
+    resize();
+
+    let last = performance.now();
+    function animate(now) {
+      requestAnimationFrame(animate);
+      const dt = Math.min((now - last) / 1000, 0.05);
+      last = now;
+
+      if (isPlaying && player) {
+        playTime += dt;
+        const speed = 10 * dt;
+        let dx = 0, dz = 0;
+        if (keys['KeyW'] || keys['ArrowUp']) dz -= 1;
+        if (keys['KeyS'] || keys['ArrowDown']) dz += 1;
+        if (keys['KeyA'] || keys['ArrowLeft']) dx -= 1;
+        if (keys['KeyD'] || keys['ArrowRight']) dx += 1;
+
+        if (dx !== 0 || dz !== 0) {
+          const len = Math.hypot(dx, dz);
+          dx /= len; dz /= len;
+          player.position.x += dx * speed;
+          player.position.z += dz * speed;
+          player.rotation.y = Math.atan2(dx, dz);
+        }
+
+        if (keys['Space'] && isGrounded) {
+          playerVelY = 12;
+          isGrounded = false;
+        }
+        playerVelY -= 28 * dt;
+        player.position.y += playerVelY * dt;
+        if (player.position.y <= 0) {
+          player.position.y = 0;
+          playerVelY = 0;
+          isGrounded = true;
+        }
+
+        // Follow player
+        orbit.target.lerp(new THREE.Vector3(player.position.x, player.position.y + 2, player.position.z), 0.1);
+
+        // Run part scripts
+        parts.forEach(p => {
+          if (p.userData._fn) {
+            try { p.userData._fn(p, dt, playTime); }
+            catch (err) { logMsg('Runtime error in ' + p.userData.name + ': ' + err.message, 'err'); p.userData._fn = null; }
+          }
+        });
+      }
+
+      orbit.update();
+      renderer.render(scene, camera);
+    }
+    requestAnimationFrame(animate);
+
+    // ---------- Default Starter Scene ----------
+    addPart('spawn', { name: 'SpawnLocation', x: 0, y: 0.2, z: 0, color: '#00ff88' });
+    const spinner = addPart('box', { name: 'SpinningBlock', x: 6, y: 2, z: -4, color: '#ff5555', script: 'part.rotation.y += 2.5 * dt;' });
+    addPart('tree', { name: 'Tree_1', x: -7, y: 0, z: -6 });
+    selectObject(spinner);
+    logMsg('Mini Roblox Studio ready! Click Play to test your world.');
+  </script>
+</body>
+</html>
